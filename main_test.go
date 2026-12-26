@@ -38,7 +38,7 @@ func TestCLIAddWithAndWithoutGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := cfg.CreateGroup("Mobivion")
+	g, err := cfg.CreateGroup("Platform")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestCLIAddWithAndWithoutGroup(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(origWD) })
 
-	if code := runAdd([]string{".", "--group", "Mobivion"}); code != 0 {
+	if code := runAdd([]string{".", "--group", "Platform"}); code != 0 {
 		t.Fatalf("expected exit 0 for relative add with group, got %d", code)
 	}
 

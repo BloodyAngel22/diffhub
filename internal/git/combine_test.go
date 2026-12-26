@@ -20,15 +20,15 @@ func fakeDiff(root, name, patch string) RepoDiff {
 
 func TestCombineMultipleRepositories(t *testing.T) {
 	diffs := []RepoDiff{
-		fakeDiff("/r/pushpop", "pushpop", "diff --git a/example.php b/example.php\n+first\n"),
+		fakeDiff("/r/backend", "backend", "diff --git a/example.php b/example.php\n+first\n"),
 		fakeDiff("/r/monorepo", "monorepo", "diff --git a/example.go b/example.go\n+second\n"),
 	}
 
 	combined := Combine(diffs)
 
 	// Every repository must be introduced by its header.
-	if !strings.Contains(combined, "# Repository: pushpop\n# Branch: main\n# HEAD: a1b2c3d") {
-		t.Errorf("missing pushpop header:\n%s", combined)
+	if !strings.Contains(combined, "# Repository: backend\n# Branch: main\n# HEAD: a1b2c3d") {
+		t.Errorf("missing backend header:\n%s", combined)
 	}
 	if !strings.Contains(combined, "# Repository: monorepo\n# Branch: main\n# HEAD: a1b2c3d") {
 		t.Errorf("missing monorepo header:\n%s", combined)

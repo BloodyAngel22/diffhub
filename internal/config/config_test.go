@@ -40,7 +40,7 @@ func TestLoadFirstLaunchMissingFile(t *testing.T) {
 func TestSaveAndLoadRoundTrip(t *testing.T) {
 	path := newTestEnv(t)
 	cfg := Config{Repositories: []Repository{
-		{Path: "/home/user/projects/pushpop", Selected: true},
+		{Path: "/home/user/projects/backend", Selected: true},
 		{Path: "/home/user/my repo with spaces", Selected: false},
 	}}
 
@@ -58,7 +58,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	if len(loaded.Repositories) != 2 {
 		t.Fatalf("expected 2 repositories, got %d", len(loaded.Repositories))
 	}
-	if loaded.Repositories[0].Path != "/home/user/projects/pushpop" || !loaded.Repositories[0].Selected {
+	if loaded.Repositories[0].Path != "/home/user/projects/backend" || !loaded.Repositories[0].Selected {
 		t.Errorf("first repository mismatch: %+v", loaded.Repositories[0])
 	}
 	if loaded.Repositories[1].Path != "/home/user/my repo with spaces" || loaded.Repositories[1].Selected {
@@ -227,7 +227,7 @@ func TestGroupsRoundTripAndLifecycle(t *testing.T) {
 	newTestEnv(t)
 	var cfg Config
 
-	g1, err := cfg.CreateGroup("Mobivion")
+	g1, err := cfg.CreateGroup("Platform")
 	if err != nil {
 		t.Fatalf("create group failed: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestGroupsRoundTripAndLifecycle(t *testing.T) {
 	if g2.Name != "Backend" {
 		t.Errorf("group name must be trimmed, got %q", g2.Name)
 	}
-	if _, err := cfg.CreateGroup("mobivion"); err == nil {
+	if _, err := cfg.CreateGroup("platform"); err == nil {
 		t.Error("duplicate group name (case-insensitive) must fail")
 	}
 	if _, err := cfg.CreateGroup("   "); err == nil {
@@ -258,7 +258,7 @@ func TestGroupsRoundTripAndLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Groups) != 2 || loaded.Groups[0].Name != "Mobivion" || loaded.Groups[1].Name != "Backend" {
+	if len(loaded.Groups) != 2 || loaded.Groups[0].Name != "Platform" || loaded.Groups[1].Name != "Backend" {
 		t.Fatalf("groups round-trip mismatch: %+v", loaded.Groups)
 	}
 	if loaded.Repositories[0].GroupID != g1.ID || loaded.Repositories[1].GroupID != g2.ID {

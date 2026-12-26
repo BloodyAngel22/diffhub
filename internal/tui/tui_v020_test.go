@@ -18,12 +18,12 @@ import (
 func groupedTestConfig() config.Config {
 	return config.Config{
 		Groups: []config.Group{
-			{ID: "grp-1", Name: "Mobivion"},
+			{ID: "grp-1", Name: "Platform"},
 			{ID: "grp-2", Name: "Tools"},
 		},
 		Repositories: []config.Repository{
-			{Path: "/work/mobivion/api", Selected: true, GroupID: "grp-1"},
-			{Path: "/work/mobivion/web", Selected: false, GroupID: "grp-1"},
+			{Path: "/work/platform/api", Selected: true, GroupID: "grp-1"},
+			{Path: "/work/platform/web", Selected: false, GroupID: "grp-1"},
 			{Path: "/work/tools/cli", Selected: true, GroupID: "grp-2"},
 			{Path: "/work/misc/notes", Selected: true, GroupID: ""},
 		},
@@ -33,7 +33,7 @@ func groupedTestConfig() config.Config {
 func TestGroupSelectionPartialAllAndNone(t *testing.T) {
 	m := newModel(t, groupedTestConfig())
 
-	// Cursor 0 is Mobivion (1/2 selected -> partial).
+	// Cursor 0 is Platform (1/2 selected -> partial).
 	if got := m.groupSelectionState("grp-1"); got != groupSelPartial {
 		t.Fatalf("expected partial state, got %d", got)
 	}
@@ -51,7 +51,7 @@ func TestGroupSelectionPartialAllAndNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !cfg.Repositories[0].Selected || !cfg.Repositories[1].Selected {
-		t.Errorf("both Mobivion repos must be persisted as selected: %+v", cfg.Repositories)
+		t.Errorf("both Platform repos must be persisted as selected: %+v", cfg.Repositories)
 	}
 
 	// Space on fully selected group deselects all its repositories.
@@ -64,14 +64,14 @@ func TestGroupSelectionPartialAllAndNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Repositories[0].Selected || cfg.Repositories[1].Selected {
-		t.Errorf("both Mobivion repos must be persisted as deselected: %+v", cfg.Repositories)
+		t.Errorf("both Platform repos must be persisted as deselected: %+v", cfg.Repositories)
 	}
 }
 
 func TestGroupCollapseAndExpandPreserveSelection(t *testing.T) {
 	m := newModel(t, groupedTestConfig())
 
-	// Focus Mobivion header and collapse it with Left arrow.
+	// Focus Platform header and collapse it with Left arrow.
 	update(m, specialKey(tea.KeyLeft))
 	if !m.collapsed["grp-1"] {
 		t.Fatal("left arrow must collapse focused group")
@@ -122,7 +122,7 @@ func TestGroupCreateRenameAndDeleteReassignsToUngrouped(t *testing.T) {
 		t.Errorf("expected renamed group Clients, got %q", m.groups[2].Name)
 	}
 
-	// Delete Mobivion group: its two repos must move to Ungrouped.
+	// Delete Platform group: its two repos must move to Ungrouped.
 	m.focusGroup("grp-1")
 	update(m, key("d"))
 	if m.mode != modeConfirmDeleteGroup {
@@ -156,7 +156,7 @@ func TestMoveRepositoryBetweenGroups(t *testing.T) {
 	if m.mode != modeMoveRepo {
 		t.Fatal("Russian ь must open move-repository dialog")
 	}
-	// Move selection down to Tools (index 2: Ungrouped=0, Mobivion=1, Tools=2).
+	// Move selection down to Tools (index 2: Ungrouped=0, Platform=1, Tools=2).
 	update(m, key("down"))
 	update(m, key("enter"))
 
@@ -207,7 +207,7 @@ func TestSearchFiltersKeepsHiddenSelectionAndRestoresCollapse(t *testing.T) {
 	done := run(t, update(m, prepared))
 	update(m, done)
 
-	want := []string{"/work/mobivion/api", "/work/tools/cli", "/work/misc/notes"}
+	want := []string{"/work/platform/api", "/work/tools/cli", "/work/misc/notes"}
 	if strings.Join(collected, ",") != strings.Join(want, ",") {
 		t.Fatalf("copy must include hidden selected repos in stored order: got %v want %v", collected, want)
 	}
@@ -228,14 +228,14 @@ func TestSearchGroupSelectionActsOnEntireGroup(t *testing.T) {
 	m.searchInput.SetValue("api")
 	m.applySearch("api")
 
-	// Focus Mobivion group header during search.
+	// Focus Platform group header during search.
 	m.focusGroup("grp-1")
 	update(m, key("enter")) // apply filter and return to list
 	if !strings.Contains(viewText(m), "not only matches") {
 		t.Errorf("focus bar must clarify group toggle scope during search:\n%s", viewText(m))
 	}
 
-	// Space must select ALL of Mobivion (api + hidden web).
+	// Space must select ALL of Platform (api + hidden web).
 	update(m, specialKey(tea.KeySpace))
 	if !m.repos[0].Selected || !m.repos[1].Selected {
 		t.Errorf("group toggle during search must affect entire group: %+v", m.repos)
@@ -602,13 +602,13 @@ func TestTreeHierarchyGuidesFullWidthFocusAndCounters(t *testing.T) {
 		w, h := size[0], size[1]
 		m := sized(New(cfg), w, h)
 		m.infoFn = fakeInfo(map[string]git.RepoInfo{
-			"/work/mobivion/api": rowInfo("/work/mobivion/api", git.Stats{ChangedFiles: 2, Additions: 10, Deletions: 3}),
-			"/work/mobivion/web": rowInfo("/work/mobivion/web", git.Stats{ChangedFiles: 0}),
+			"/work/platform/api": rowInfo("/work/platform/api", git.Stats{ChangedFiles: 2, Additions: 10, Deletions: 3}),
+			"/work/platform/web": rowInfo("/work/platform/web", git.Stats{ChangedFiles: 0}),
 			"/work/tools/cli":    rowInfo("/work/tools/cli", git.Stats{ChangedFiles: 5, Additions: 40, Deletions: 1}),
 			"/work/misc/notes":   rowInfo("/work/misc/notes", git.Stats{ChangedFiles: 1, Additions: 2, Deletions: 0}),
 		})
 		update(m, run(t, m.Init()))
-		m.focusRepo(m.repos[0].ID) // api (first child in Mobivion)
+		m.focusRepo(m.repos[0].ID) // api (first child in Platform)
 
 		rendered := m.View().Content
 		plain := ansi.Strip(rendered)
@@ -726,8 +726,8 @@ func TestRenderV020SizesAndFocusedPath(t *testing.T) {
 		w, h := size[0], size[1]
 		m := sized(New(cfg), w, h)
 		m.infoFn = fakeInfo(map[string]git.RepoInfo{
-			"/work/mobivion/api": rowInfo("/work/mobivion/api", git.Stats{ChangedFiles: 2, Additions: 10, Deletions: 3}),
-			"/work/mobivion/web": rowInfo("/work/mobivion/web", git.Stats{ChangedFiles: 0}),
+			"/work/platform/api": rowInfo("/work/platform/api", git.Stats{ChangedFiles: 2, Additions: 10, Deletions: 3}),
+			"/work/platform/web": rowInfo("/work/platform/web", git.Stats{ChangedFiles: 0}),
 			"/work/tools/cli":    rowInfo("/work/tools/cli", git.Stats{ChangedFiles: 5, Additions: 40, Deletions: 1}),
 			"/work/misc/notes":   rowInfo("/work/misc/notes", git.Stats{ChangedFiles: 1, Additions: 2, Deletions: 0}),
 		})
@@ -737,7 +737,7 @@ func TestRenderV020SizesAndFocusedPath(t *testing.T) {
 
 		rendered := m.View().Content
 		plain := ansi.Strip(rendered)
-		if !strings.Contains(plain, "Path: /work/mobivion/api") {
+		if !strings.Contains(plain, "Path: /work/platform/api") {
 			t.Errorf("%dx%d: focused repo path must be shown separately:\n%s", w, h, plain)
 		}
 		for _, line := range strings.Split(rendered, "\n") {
@@ -756,7 +756,7 @@ func TestSelectionPersistenceAfterRestartAndResize(t *testing.T) {
 	cfg := groupedTestConfig()
 	m := sized(New(cfg), 100, 30)
 
-	// Toggle Mobivion to all-selected and save atomically.
+	// Toggle Platform to all-selected and save atomically.
 	update(m, specialKey(tea.KeySpace))
 	reloaded, err := config.Load()
 	if err != nil {
