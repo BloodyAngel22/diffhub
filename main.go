@@ -4,8 +4,9 @@
 //
 // Usage:
 //
-//	diffhub        interactive TUI
-//	diffhub copy   copy changes from the saved selected repositories
+//	diffhub                       interactive TUI
+//	diffhub add <path> [--group]  register a repository
+//	diffhub copy                  copy changes from the saved selected repositories
 package main
 
 import (
@@ -32,6 +33,8 @@ func main() {
 	}
 
 	switch args[0] {
+	case "add":
+		os.Exit(runAdd(args[1:]))
 	case "copy":
 		os.Exit(runCopy())
 	case "--help", "-h", "help":
@@ -57,6 +60,103 @@ func runTUI() int {
 		return 1
 	}
 	return 0
+}
+
+// runAdd регистрирует репозиторий через CLI с теми же правилами
+// валидации и конфигурации, что и в TUI. Несуществующая группа приводит
+// к ошибке вместо автоматического создания.
+func runAdd(args []string) int {
+	rawPath, groupName, hasGroup, err := parseAddArgs(args)
+	if err != nil {
+		if errors.Is(err, errHelpRequested) {
+			printUsage()
+			return 0
+		}
+		fmt.Fprintf(os.Stderr, "diffhub add: %v\n", err)
+		printUsage()
+		return 2
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "diffhub: cannot load configuration: %v\n", err)
+		return 1
+	}
+
+	root, err := git.Validate(rawPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "diffhub add: %v\n", err)
+		return 1
+	}
+
+	groupID := ""
+	if hasGroup {
+		g, ok := cfg.GroupByName(groupName)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "diffhub add: group %q does not exist\n", groupName)
+			return 1
+		}
+		groupID = g.ID
+	}
+
+	if !cfg.AddWithGroup(root, true, groupID) {
+		fmt.Fprintf(os.Stderr, "diffhub add: %s is already registered\n", root)
+		return 1
+	}
+
+	if err := config.Save(cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "diffhub: cannot save configuration: %v\n", err)
+		return 1
+	}
+
+	if hasGroup {
+		g, _ := cfg.GroupByID(groupID)
+		fmt.Printf("Added %s to group %s.\n", root, g.Name)
+	} else {
+		fmt.Printf("Added %s.\n", root)
+	}
+	return 0
+}
+
+var errHelpRequested = errors.New("help requested")
+
+// parseAddArgs разбирает аргументы `diffhub add`, допуская флаг --group
+// как до, так и после пути репозитория.
+func parseAddArgs(args []string) (rawPath, groupName string, hasGroup bool, err error) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--help" || arg == "-h":
+			return "", "", false, errHelpRequested
+		case arg == "--group":
+			if i+1 >= len(args) {
+				return "", "", false, errors.New("--group requires a group name")
+			}
+			i++
+			groupName = strings.TrimSpace(args[i])
+			if groupName == "" {
+				return "", "", false, errors.New("--group requires a non-empty group name")
+			}
+			hasGroup = true
+		case strings.HasPrefix(arg, "--group="):
+			groupName = strings.TrimSpace(strings.TrimPrefix(arg, "--group="))
+			if groupName == "" {
+				return "", "", false, errors.New("--group requires a non-empty group name")
+			}
+			hasGroup = true
+		case strings.HasPrefix(arg, "-"):
+			return "", "", false, fmt.Errorf("unknown flag %q", arg)
+		default:
+			if rawPath != "" {
+				return "", "", false, fmt.Errorf("unexpected extra argument %q", arg)
+			}
+			rawPath = arg
+		}
+	}
+	if strings.TrimSpace(rawPath) == "" {
+		return "", "", false, errors.New("repository path is required")
+	}
+	return rawPath, groupName, hasGroup, nil
 }
 
 // runCopy collects fresh changes from all selected repositories and copies
@@ -166,9 +266,10 @@ func printUsage() {
 	fmt.Print(`DiffHub - collect uncommitted changes from several Git repositories
 
 Usage:
-  diffhub          open the interactive TUI
-  diffhub copy      copy changes from the saved selected repositories
-  diffhub --help    show this help
+  diffhub                          open the interactive TUI
+  diffhub add <path> [--group G]   register a repository (optional existing group)
+  diffhub copy                     copy changes from the saved selected repositories
+  diffhub --help                   show this help
 
 The configuration is stored in
   <user config dir>/diffhub/config.json

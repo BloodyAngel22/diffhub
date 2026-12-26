@@ -188,7 +188,7 @@ func TestCursorMovementKeepsSelectionSeparate(t *testing.T) {
 	if m.cursor != 1 {
 		t.Fatalf("cursor = %d, want 1", m.cursor)
 	}
-	if !m.rows[0].Selected || !m.rows[1].Selected {
+	if !m.repos[0].Selected || !m.repos[1].Selected {
 		t.Error("movement must not change selection")
 	}
 
@@ -225,8 +225,8 @@ func TestAddRepository(t *testing.T) {
 	if m.mode != modeList {
 		t.Fatal("dialog must close after adding")
 	}
-	if len(m.rows) != 2 || m.rows[1].Path != "/repos/repoC" || !m.rows[1].Selected {
-		t.Fatalf("row not added correctly: %+v", m.rows)
+	if len(m.repos) != 2 || m.repos[1].Path != "/repos/repoC" || !m.repos[1].Selected {
+		t.Fatalf("row not added correctly: %+v", m.repos)
 	}
 	if m.statusText != "Added repoC" {
 		t.Errorf("status = %q", m.statusText)
@@ -265,11 +265,17 @@ func TestAddDuplicateRepository(t *testing.T) {
 	}
 	update(m, v)
 
-	if len(m.rows) != 1 {
-		t.Errorf("duplicate must not be registered, rows = %d", len(m.rows))
+	if len(m.repos) != 1 {
+		t.Errorf("duplicate must not be registered, repos = %d", len(m.repos))
 	}
-	if !strings.Contains(m.statusText, "already registered") {
-		t.Errorf("status = %q", m.statusText)
+	if m.mode != modeAdd {
+		t.Errorf("add dialog must stay open on duplicate path, mode = %d", m.mode)
+	}
+	if !strings.Contains(m.addErr, "already registered") {
+		t.Errorf("dialog error = %q", m.addErr)
+	}
+	if m.input.Value() != "/repos/repo1" {
+		t.Errorf("entered text must be preserved, got %q", m.input.Value())
 	}
 }
 
@@ -286,11 +292,17 @@ func TestAddInvalidPathShowsError(t *testing.T) {
 	}
 	update(m, v)
 
-	if len(m.rows) != 1 {
-		t.Errorf("invalid path must not be added, rows = %d", len(m.rows))
+	if len(m.repos) != 1 {
+		t.Errorf("invalid path must not be added, repos = %d", len(m.repos))
 	}
-	if m.statusKind != statusError || !strings.Contains(m.statusText, "not a Git repository") {
-		t.Errorf("status kind %d text %q", m.statusKind, m.statusText)
+	if m.mode != modeAdd {
+		t.Errorf("add dialog must stay open on invalid path, mode = %d", m.mode)
+	}
+	if !strings.Contains(m.addErr, "not a Git repository") {
+		t.Errorf("dialog error = %q", m.addErr)
+	}
+	if m.input.Value() != "/not/a/repo" {
+		t.Errorf("entered text must be preserved, got %q", m.input.Value())
 	}
 }
 
@@ -308,8 +320,8 @@ func TestAddStaleValidationDropped(t *testing.T) {
 	update(m, key("a"))
 	update(m, stale)
 
-	if len(m.rows) != 1 {
-		t.Fatalf("stale validation must be dropped, rows = %d", len(m.rows))
+	if len(m.repos) != 1 {
+		t.Fatalf("stale validation must be dropped, repos = %d", len(m.repos))
 	}
 	if m.mode != modeAdd {
 		t.Errorf("the new dialog must stay open, mode = %d", m.mode)
@@ -330,8 +342,8 @@ func TestRemoveRepository(t *testing.T) {
 		t.Fatal("remove must not produce an async save command")
 	}
 
-	if len(m.rows) != 1 || m.rows[0].Path != "/repos/repo2" {
-		t.Fatalf("wrong rows after remove: %+v", m.rows)
+	if len(m.repos) != 1 || m.repos[0].Path != "/repos/repo2" {
+		t.Fatalf("wrong repos after remove: %+v", m.repos)
 	}
 	if !strings.Contains(m.statusText, "Removed repo1") || !strings.Contains(m.statusText, "untouched") {
 		t.Errorf("status = %q", m.statusText)
@@ -352,8 +364,8 @@ func TestRemoveDialogCancel(t *testing.T) {
 	update(m, key("d"))
 	update(m, key("esc"))
 
-	if m.mode != modeList || len(m.rows) != 1 {
-		t.Fatalf("cancel must keep the repository, mode %d rows %d", m.mode, len(m.rows))
+	if m.mode != modeList || len(m.repos) != 1 {
+		t.Fatalf("cancel must keep the repository, mode %d repos %d", m.mode, len(m.repos))
 	}
 	cfg, _ := config.Load()
 	if len(cfg.Repositories) != 0 {
@@ -376,11 +388,11 @@ func TestRefreshUpdatesRows(t *testing.T) {
 	}
 	update(m, batch)
 
-	if m.rows[0].Info == nil || m.rows[0].Info.Stats.ChangedFiles != 3 {
-		t.Errorf("repo1 info not applied: %+v", m.rows[0].Info)
+	if m.repos[0].Info == nil || m.repos[0].Info.Stats.ChangedFiles != 3 {
+		t.Errorf("repo1 info not applied: %+v", m.repos[0].Info)
 	}
-	if m.rows[1].Err == nil || m.rows[1].Info != nil {
-		t.Errorf("repo2 must show an error state, got %+v", m.rows[1])
+	if m.repos[1].Err == nil || m.repos[1].Info != nil {
+		t.Errorf("repo2 must show an error state, got %+v", m.repos[1])
 	}
 }
 
@@ -413,13 +425,14 @@ func TestRefreshStaleResultsDropped(t *testing.T) {
 
 	// Bump the sequence by pressing r, making seq 1 stale.
 	run(t, update(m, key("r")))
-	update(m, refreshBatchMsg{seq: 1, results: []repoInfoMsg{{index: 0, info: good}}})
-	if m.rows[0].Info != nil {
+	repoID := m.repos[0].ID
+	update(m, refreshBatchMsg{seq: 1, results: []repoInfoMsg{{repoID: repoID, root: "/repos/repo1", info: good}}})
+	if m.repos[0].Info != nil {
 		t.Fatal("stale refresh batch must be dropped")
 	}
 
-	update(m, refreshBatchMsg{seq: 2, results: []repoInfoMsg{{index: 0, info: good}}})
-	if m.rows[0].Info == nil {
+	update(m, refreshBatchMsg{seq: 2, results: []repoInfoMsg{{repoID: repoID, root: "/repos/repo1", info: good}}})
+	if m.repos[0].Info == nil {
 		t.Error("current refresh batch must be applied")
 	}
 }
@@ -441,7 +454,7 @@ func TestInitLoadsAllRepositories(t *testing.T) {
 	}
 	update(m, batch)
 
-	if m.rows[0].Info == nil || m.rows[1].Info == nil {
+	if m.repos[0].Info == nil || m.repos[1].Info == nil {
 		t.Error("both repositories must be loaded on startup")
 	}
 }
@@ -474,7 +487,7 @@ func TestCopySuccessUsesFreshData(t *testing.T) {
 	if m.copying != copyIdle {
 		t.Errorf("copy must be finished, state = %d", m.copying)
 	}
-	if !strings.Contains(m.statusText, "Copied changes from 2 repositories") {
+	if !strings.Contains(m.statusText, "Copied 2 repos") || !strings.Contains(m.statusText, "2 files") || !strings.Contains(m.statusText, "B") {
 		t.Errorf("status = %q", m.statusText)
 	}
 	if len(clipboardTexts) != 1 || !strings.Contains(clipboardTexts[0], "diff --git") {
@@ -661,11 +674,11 @@ func TestCancelledCopyCannotOverwrite(t *testing.T) {
 	}
 
 	// A late completion of the cancelled copy must be dropped.
-	update(m, copyDoneMsg{count: 1})
+	update(m, copyDoneMsg{includedCount: 1, selectedCount: 1, fileCount: 1, byteCount: 10})
 	if copyCalled {
 		t.Error("a cancelled copy must never touch the clipboard")
 	}
-	if strings.Contains(m.statusText, "Copied changes") {
+	if strings.Contains(m.statusText, "Copied ") {
 		t.Errorf("cancelled copy must not report success: %q", m.statusText)
 	}
 }
@@ -695,7 +708,7 @@ func TestCopySensitiveFilesConfirmation(t *testing.T) {
 	if !strings.Contains(clipboardText, ".env") {
 		t.Errorf("confirmation must copy the full diff including .env, got %q", clipboardText)
 	}
-	if !strings.Contains(m.statusText, "Copied changes from 1 repositories") {
+	if !strings.Contains(m.statusText, "Copied 1 repo") {
 		t.Errorf("status = %q", m.statusText)
 	}
 }
@@ -719,14 +732,14 @@ func TestCopySensitiveCountFromPreparedResult(t *testing.T) {
 	if m.mode != modeConfirmCopy {
 		t.Fatalf("expected the sensitive-files dialog, mode = %d", m.mode)
 	}
-	if m.pending.count != 1 {
-		t.Errorf("pending count = %d, want 1 (only repositories with changes)", m.pending.count)
+	if m.pending.includedCount != 1 || m.pending.selectedCount != 2 {
+		t.Errorf("pending counts = %d/%d, want 1/2 (only repositories with changes)", m.pending.includedCount, m.pending.selectedCount)
 	}
 
 	done := run(t, update(m, key("enter")))
 	update(m, done)
 
-	if !strings.Contains(m.statusText, "Copied changes from 1 repositories") {
+	if !strings.Contains(m.statusText, "Copied 1 of 2 selected repos") {
 		t.Errorf("status = %q", m.statusText)
 	}
 	if strings.Contains(clipboardText, "repo2") {
@@ -750,7 +763,7 @@ func TestRenderLayoutParts(t *testing.T) {
 	text := viewText(m)
 	for _, want := range []string{
 		"DiffHub", "REPOSITORIES", "SUMMARY", "repo1", "repo2", "repo3",
-		"main", "2/3 selected",
+		"main", "Selected: 2", "Total: 3",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("view must contain %q", want)
@@ -919,8 +932,8 @@ func TestAddRepeatedEnterIgnored(t *testing.T) {
 	}
 
 	update(m, run(t, cmd).(repoValidatedMsg))
-	if len(m.rows) != 2 {
-		t.Fatalf("validation result must add the repository, rows = %d", len(m.rows))
+	if len(m.repos) != 2 {
+		t.Fatalf("validation result must add the repository, repos = %d", len(m.repos))
 	}
 	// The lock must reset after the result arrives: a new dialog can
 	// start another validation.
@@ -949,7 +962,7 @@ func TestQuitBlockedWhileClipboardWriting(t *testing.T) {
 	}
 
 	// After the write completes, quitting works again.
-	update(m, copyDoneMsg{count: 1})
+	update(m, copyDoneMsg{includedCount: 1, selectedCount: 1})
 	if _, ok := run(t, update(m, key("q"))).(tea.QuitMsg); !ok {
 		t.Fatal("q must quit after the clipboard write finished")
 	}

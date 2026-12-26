@@ -194,3 +194,122 @@ func TestRemoveAndToggle(t *testing.T) {
 		t.Error("toggle must flip selection")
 	}
 }
+
+func TestLoadOldConfigWithoutGroups(t *testing.T) {
+	path := newTestEnv(t)
+	oldJSON := `{
+  "repositories": [
+    { "path": "/repos/legacy-one", "selected": true },
+    { "path": "/repos/legacy-two", "selected": false }
+  ]
+}`
+	writeConfigFile(t, path, oldJSON)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("old config must load without migration: %v", err)
+	}
+	if cfg.Groups == nil || len(cfg.Groups) != 0 {
+		t.Fatalf("expected empty non-nil groups, got %#v", cfg.Groups)
+	}
+	if len(cfg.Repositories) != 2 {
+		t.Fatalf("expected 2 repositories, got %d", len(cfg.Repositories))
+	}
+	if cfg.Repositories[0].GroupID != "" || !cfg.Repositories[0].Selected {
+		t.Errorf("first legacy repository mismatch: %+v", cfg.Repositories[0])
+	}
+	if cfg.Repositories[1].GroupID != "" || cfg.Repositories[1].Selected {
+		t.Errorf("second legacy repository mismatch: %+v", cfg.Repositories[1])
+	}
+}
+
+func TestGroupsRoundTripAndLifecycle(t *testing.T) {
+	newTestEnv(t)
+	var cfg Config
+
+	g1, err := cfg.CreateGroup("Mobivion")
+	if err != nil {
+		t.Fatalf("create group failed: %v", err)
+	}
+	g2, err := cfg.CreateGroup("  Backend  ")
+	if err != nil {
+		t.Fatalf("create second group failed: %v", err)
+	}
+	if g2.Name != "Backend" {
+		t.Errorf("group name must be trimmed, got %q", g2.Name)
+	}
+	if _, err := cfg.CreateGroup("mobivion"); err == nil {
+		t.Error("duplicate group name (case-insensitive) must fail")
+	}
+	if _, err := cfg.CreateGroup("   "); err == nil {
+		t.Error("empty group name must fail")
+	}
+
+	if !cfg.AddWithGroup("/repos/a", true, g1.ID) {
+		t.Fatal("add with group must succeed")
+	}
+	if !cfg.AddWithGroup("/repos/b", false, g2.ID) {
+		t.Fatal("add second repo with group must succeed")
+	}
+	if err := Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Groups) != 2 || loaded.Groups[0].Name != "Mobivion" || loaded.Groups[1].Name != "Backend" {
+		t.Fatalf("groups round-trip mismatch: %+v", loaded.Groups)
+	}
+	if loaded.Repositories[0].GroupID != g1.ID || loaded.Repositories[1].GroupID != g2.ID {
+		t.Errorf("repository group_id round-trip mismatch: %+v", loaded.Repositories)
+	}
+}
+
+func TestGroupRenameMoveAndDelete(t *testing.T) {
+	newTestEnv(t)
+	var cfg Config
+	g1, err := cfg.CreateGroup("Alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g2, err := cfg.CreateGroup("Beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AddWithGroup("/repos/one", true, g1.ID)
+	cfg.AddWithGroup("/repos/two", false, g1.ID)
+
+	if err := cfg.RenameGroup(g1.ID, "Beta"); err == nil {
+		t.Error("rename to existing group name must fail")
+	}
+	if err := cfg.RenameGroup(g1.ID, "Alpha Renamed"); err != nil {
+		t.Fatalf("rename failed: %v", err)
+	}
+	if !cfg.MoveRepository("/repos/two", g2.ID) {
+		t.Fatal("move repository must succeed")
+	}
+	if !cfg.DeleteGroup(g1.ID) {
+		t.Fatal("delete group must succeed")
+	}
+
+	if err := Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Groups) != 1 || loaded.Groups[0].ID != g2.ID {
+		t.Fatalf("unexpected groups after reload: %+v", loaded.Groups)
+	}
+	if loaded.Repositories[0].GroupID != "" {
+		t.Errorf("repo from deleted group must move to Ungrouped, got %q", loaded.Repositories[0].GroupID)
+	}
+	if loaded.Repositories[1].GroupID != g2.ID {
+		t.Errorf("moved repo must stay in Beta, got %q", loaded.Repositories[1].GroupID)
+	}
+	if !loaded.Repositories[0].Selected || loaded.Repositories[1].Selected {
+		t.Errorf("group operations must preserve selection state: %+v", loaded.Repositories)
+	}
+}

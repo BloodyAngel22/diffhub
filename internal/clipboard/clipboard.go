@@ -1,12 +1,13 @@
-// Package clipboard copies plain text to the Linux system clipboard.
+// Package clipboard copies and reads plain text using the Linux system clipboard.
 //
-// Wayland sessions use wl-copy, X11 sessions use xclip. The text is sent
-// through standard input; no temporary export files are created. Both
+// Wayland sessions use wl-copy/wl-paste, X11 sessions use xclip. Writes send
+// text through standard input; no temporary export files are created. Both
 // tools keep serving the clipboard after they exit, so the data remains
 // available after DiffHub closes.
 package clipboard
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -23,8 +24,10 @@ type Backend struct {
 }
 
 var (
-	waylandBackend = Backend{Name: "wl-copy", Command: "wl-copy"}
-	x11Backend     = Backend{Name: "xclip", Command: "xclip", Args: []string{"-selection", "clipboard"}}
+	waylandBackend     = Backend{Name: "wl-copy", Command: "wl-copy"}
+	x11Backend         = Backend{Name: "xclip", Command: "xclip", Args: []string{"-selection", "clipboard"}}
+	waylandReadBackend = Backend{Name: "wl-paste", Command: "wl-paste"}
+	x11ReadBackend     = Backend{Name: "xclip", Command: "xclip", Args: []string{"-selection", "clipboard", "-o"}}
 )
 
 // ErrNoBackend is returned when no supported clipboard tool is installed.
@@ -40,27 +43,37 @@ func DefaultDetector(name string) bool {
 	return err == nil
 }
 
-// Select chooses the clipboard backend for the current session.
+// Select chooses the clipboard write backend for the current session.
 //
 // The backend matching the session type is preferred; when the session
 // cannot be determined or its tool is missing, the other supported tool
 // is used.
 func Select(detector Detector) (Backend, error) {
+	return selectPair(detector, waylandBackend, x11Backend)
+}
+
+// SelectRead выбирает бэкенд чтения системного буфера обмена с учётом
+// типа сессии (Wayland: wl-paste, X11: xclip -selection clipboard -o).
+func SelectRead(detector Detector) (Backend, error) {
+	return selectPair(detector, waylandReadBackend, x11ReadBackend)
+}
+
+func selectPair(detector Detector, wayland, x11 Backend) (Backend, error) {
 	if detector == nil {
 		detector = DefaultDetector
 	}
 
-	waylandAvailable := detector(waylandBackend.Command)
-	x11Available := detector(x11Backend.Command)
+	waylandAvailable := detector(wayland.Command)
+	x11Available := detector(x11.Command)
 
 	if isWayland() && waylandAvailable {
-		return waylandBackend, nil
+		return wayland, nil
 	}
 	if x11Available {
-		return x11Backend, nil
+		return x11, nil
 	}
 	if waylandAvailable {
-		return waylandBackend, nil
+		return wayland, nil
 	}
 	return Backend{}, ErrNoBackend
 }
@@ -82,6 +95,34 @@ func Copy(text string) error {
 		return err
 	}
 	return copyWith(backend, text)
+}
+
+// Read читает текст из системного буфера обмена через wl-paste (Wayland)
+// или xclip (X11). Содержимое буфера никогда не записывается в логи или
+// тексты ошибок.
+func Read() (string, error) {
+	backend, err := SelectRead(DefaultDetector)
+	if err != nil {
+		return "", err
+	}
+	return readWith(backend)
+}
+
+// readWith запускает утилиту чтения буфера без shell и возвращает stdout.
+func readWith(backend Backend) (string, error) {
+	cmd := exec.Command(backend.Command, backend.Args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("%s failed: %s", backend.Name, msg)
+	}
+	return stdout.String(), nil
 }
 
 // FormatError готовит ошибку копирования для показа пользователю.

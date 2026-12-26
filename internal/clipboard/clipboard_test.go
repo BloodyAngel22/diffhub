@@ -282,3 +282,78 @@ func TestFormatErrorNoHintsForExecutionError(t *testing.T) {
 		t.Errorf("execution errors must not carry install hints: %q", got)
 	}
 }
+
+func TestSelectReadBackends(t *testing.T) {
+	setSession(t, "wayland-1", "wayland", ":0")
+	b, err := SelectRead(func(string) bool { return true })
+	if err != nil {
+		t.Fatalf("SelectRead failed: %v", err)
+	}
+	if b.Command != "wl-paste" {
+		t.Errorf("Wayland must prefer wl-paste, got %+v", b)
+	}
+
+	setSession(t, "", "x11", ":0")
+	b, err = SelectRead(func(string) bool { return true })
+	if err != nil {
+		t.Fatalf("SelectRead X11 failed: %v", err)
+	}
+	if b.Command != "xclip" || strings.Join(b.Args, " ") != "-selection clipboard -o" {
+		t.Errorf("X11 must use xclip -selection clipboard -o, got %+v", b)
+	}
+
+	setSession(t, "", "", ":0")
+	if _, err := SelectRead(func(string) bool { return false }); !errors.Is(err, ErrNoBackend) {
+		t.Errorf("missing read backend must return ErrNoBackend, got %v", err)
+	}
+}
+
+func TestReadFromClipboardTools(t *testing.T) {
+	tests := []struct {
+		name           string
+		tool           string
+		waylandDisplay string
+		sessionType    string
+		want           string
+	}{
+		{name: "wl-paste", tool: "wl-paste", waylandDisplay: "wayland-1", sessionType: "wayland", want: "/home/user/repo\n"},
+		{name: "xclip", tool: "xclip", waylandDisplay: "", sessionType: "x11", want: "/home/user/my repo\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			script := "#!/bin/sh\nprintf '%s' '" + tt.want + "'\n"
+			writeClipboardTool(t, dir, tt.tool, script)
+			prependPath(t, dir)
+			setSession(t, tt.waylandDisplay, tt.sessionType, ":0")
+
+			got, err := Read()
+			if err != nil {
+				t.Fatalf("Read failed: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReadFailureReportsErrorWithoutContent(t *testing.T) {
+	setSession(t, "wayland-1", "wayland", ":0")
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho 'secret-clipboard-text'\necho 'nothing copied' >&2\nexit 1\n"
+	writeClipboardTool(t, dir, "wl-paste", script)
+	prependPath(t, dir)
+
+	_, err := Read()
+	if err == nil {
+		t.Fatal("expected error from failing wl-paste")
+	}
+	if !strings.Contains(err.Error(), "nothing copied") {
+		t.Errorf("error must include stderr message: %v", err)
+	}
+	if strings.Contains(err.Error(), "secret-clipboard-text") {
+		t.Errorf("error must never expose clipboard stdout content: %v", err)
+	}
+}
