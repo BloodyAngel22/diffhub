@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests
+        run: go test -count=1 ./...
+
+      - name: Build release archives and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          mkdir -p dist
+
+          for arch in amd64 arm64; do
+            stage="dist/stage-${arch}"
+            mkdir -p "$stage"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w" -o "$stage/diffhub" .
+            cp README.md LICENSE "$stage/"
+            tar -czf "dist/diffhub_${version}_linux_${arch}.tar.gz" \
+              -C "$stage" diffhub README.md LICENSE
+            rm -rf "$stage"
+          done
+
+          (cd dist && sha256sum diffhub_*.tar.gz > SHA256SUMS)
+          ls -lh dist/
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          notes_file="docs/RELEASE_NOTES_${tag}.md"
+          if [ -f "$notes_file" ]; then
+            gh release create "$tag" \
+              dist/diffhub_*.tar.gz dist/SHA256SUMS \
+              --title "DiffHub ${tag}" \
+              --notes-file "$notes_file"
+          else
+            gh release create "$tag" \
+              dist/diffhub_*.tar.gz dist/SHA256SUMS \
+              --title "DiffHub ${tag}" \
+              --generate-notes
+          fi
