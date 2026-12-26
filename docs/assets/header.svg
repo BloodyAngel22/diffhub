@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-label="DiffHub — Multiple repositories. One clipboard.">
+  <title>DiffHub — Multiple repositories. One clipboard.</title>
+  <rect x="4" y="4" width="1192" height="232" rx="20" fill="#151820" stroke="#363D4E" stroke-width="3"/>
+
+  <!-- Subtle left accent glow clipped to rounded corners -->
+  <clipPath id="headerClip">
+    <rect x="4" y="4" width="1192" height="232" rx="20"/>
+  </clipPath>
+  <rect x="4" y="4" width="10" height="232" fill="#8AADF4" clip-path="url(#headerClip)"/>
+
+  <!-- Logo mark -->
+  <g transform="translate(56, 42) scale(0.61)">
+    <rect x="8" y="8" width="240" height="240" rx="52" fill="#1E222E" stroke="#3B4256" stroke-width="6"/>
+    <path d="M72 76 C112 76, 114 128, 148 128" fill="none" stroke="#8AADF4" stroke-width="12" stroke-linecap="round"/>
+    <path d="M72 128 L148 128" fill="none" stroke="#C6A0F6" stroke-width="12" stroke-linecap="round"/>
+    <path d="M72 180 C112 180, 114 128, 148 128" fill="none" stroke="#A6DA95" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="64" cy="76" r="15" fill="#151820" stroke="#8AADF4" stroke-width="10"/>
+    <circle cx="64" cy="128" r="15" fill="#151820" stroke="#C6A0F6" stroke-width="10"/>
+    <circle cx="64" cy="180" r="15" fill="#151820" stroke="#A6DA95" stroke-width="10"/>
+    <rect x="148" y="70" width="58" height="116" rx="14" fill="#263247" stroke="#8AADF4" stroke-width="8"/>
+    <rect x="165" y="60" width="24" height="18" rx="6" fill="#8AADF4"/>
+    <line x1="163" y1="104" x2="191" y2="104" stroke="#A6DA95" stroke-width="8" stroke-linecap="round"/>
+    <line x1="163" y1="128" x2="185" y2="128" stroke="#CAD3F5" stroke-width="8" stroke-linecap="round"/>
+    <line x1="163" y1="152" x2="188" y2="152" stroke="#ED8796" stroke-width="8" stroke-linecap="round"/>
+  </g>
+
+  <!-- Title and tagline -->
+  <text x="248" y="114" fill="#CAD3F5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="700" letter-spacing="-1.5">DiffHub</text>
+  <text x="250" y="164" fill="#939AB7" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="400">Multiple repositories. One clipboard.</text>
+
+  <!-- Minimal right-side diff motif -->
+  <g transform="translate(778, 62)">
+    <rect x="0" y="0" width="374" height="116" rx="12" fill="#1E222E" stroke="#363D4E" stroke-width="2"/>
+    <text x="24" y="34" fill="#939AB7" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15"># Combined HEAD diff</text>
+    <text x="24" y="64" fill="#A6DA95" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15.5">+ staged · unstaged · untracked</text>
+    <text x="24" y="93" fill="#8AADF4" font-family="'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15.5">→ real Git index unchanged</text>
+  </g>
+</svg>
