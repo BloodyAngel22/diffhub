@@ -110,6 +110,8 @@ class Screen:
         self.bg = DEFAULT_BG
         self.bold = False
         self.reverse = False
+        self.scroll_top = 0
+        self.scroll_bottom = rows - 1
         self.buf = ""
 
     def clear_all(self) -> None:
@@ -118,6 +120,22 @@ class Screen:
                 self.grid[y][x] = Cell(" ", DEFAULT_FG, DEFAULT_BG, False, False)
         self.cx = 0
         self.cy = 0
+        self.scroll_top = 0
+        self.scroll_bottom = self.rows - 1
+
+    def scroll_up(self, count: int = 1) -> None:
+        top, bot = self.scroll_top, self.scroll_bottom
+        for _ in range(count):
+            for y in range(top, bot):
+                self.grid[y] = self.grid[y + 1]
+            self.grid[bot] = [Cell(" ", self.fg, self.bg) for _ in range(self.cols)]
+
+    def scroll_down(self, count: int = 1) -> None:
+        top, bot = self.scroll_top, self.scroll_bottom
+        for _ in range(count):
+            for y in range(bot, top, -1):
+                self.grid[y] = self.grid[y - 1]
+            self.grid[top] = [Cell(" ", self.fg, self.bg) for _ in range(self.cols)]
 
     def reset_sgr(self) -> None:
         self.fg = DEFAULT_FG
@@ -217,16 +235,25 @@ class Screen:
                     i += 3
                     continue
                 if nxt == "M":
-                    self.cy = max(0, self.cy - 1)
+                    if self.cy == self.scroll_top:
+                        self.scroll_down(1)
+                    elif self.cy > 0:
+                        self.cy -= 1
                     i += 2
                     continue
                 if nxt == "D":
-                    self.cy = min(self.rows - 1, self.cy + 1)
+                    if self.cy == self.scroll_bottom:
+                        self.scroll_up(1)
+                    elif self.cy < self.rows - 1:
+                        self.cy += 1
                     i += 2
                     continue
                 if nxt == "E":
                     self.cx = 0
-                    self.cy = min(self.rows - 1, self.cy + 1)
+                    if self.cy == self.scroll_bottom:
+                        self.scroll_up(1)
+                    elif self.cy < self.rows - 1:
+                        self.cy += 1
                     i += 2
                     continue
                 if nxt in ("=", ">", "7", "8", "c"):
@@ -237,7 +264,10 @@ class Screen:
             if ch == "\r":
                 self.cx = 0
             elif ch == "\n":
-                self.cy = min(self.rows - 1, self.cy + 1)
+                if self.cy == self.scroll_bottom:
+                    self.scroll_up(1)
+                elif self.cy < self.rows - 1:
+                    self.cy += 1
             elif ch == "\b":
                 self.cx = max(0, self.cx - 1)
             elif ch == "\t":
@@ -329,6 +359,37 @@ class Screen:
                     row[x] = row[src].copy()
                 else:
                     row[x] = Cell(" ", self.fg, self.bg)
+        elif cmd == "r":
+            # DECSTBM: set top and bottom scrolling margins (1-indexed, inclusive)
+            top = (params[0] if len(params) >= 1 and params[0] > 0 else 1) - 1
+            bot = (params[1] if len(params) >= 2 and params[1] > 0 else self.rows) - 1
+            top = max(0, min(self.rows - 1, top))
+            bot = max(0, min(self.rows - 1, bot))
+            if top < bot:
+                self.scroll_top = top
+                self.scroll_bottom = bot
+            self.cx = 0
+            self.cy = 0
+        elif cmd == "S":
+            self.scroll_up(params[0] if params else 1)
+        elif cmd == "T":
+            self.scroll_down(params[0] if params else 1)
+        elif cmd == "L":
+            # Insert Line (IL) within scrolling region
+            count = params[0] if params else 1
+            if self.scroll_top <= self.cy <= self.scroll_bottom:
+                saved = self.scroll_top
+                self.scroll_top = self.cy
+                self.scroll_down(count)
+                self.scroll_top = saved
+        elif cmd == "M":
+            # Delete Line (DL) within scrolling region
+            count = params[0] if params else 1
+            if self.scroll_top <= self.cy <= self.scroll_bottom:
+                saved = self.scroll_top
+                self.scroll_top = self.cy
+                self.scroll_up(count)
+                self.scroll_top = saved
 
     def plain_text(self) -> str:
         return "\n".join("".join(c.ch for c in row).rstrip() for row in self.grid)
